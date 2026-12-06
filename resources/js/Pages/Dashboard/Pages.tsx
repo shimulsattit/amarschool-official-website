@@ -1,6 +1,11 @@
 import { useState, useRef, useEffect, FormEvent } from "react";
 import { router } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
+import { PrivacyPolicyBody } from "@/components/site/PrivacyPolicyBody";
+import {
+  defaultPrivacyContent,
+  type PrivacyPolicyContent,
+} from "@/lib/privacyPolicyDefaults";
 import {
   FileText,
   ExternalLink,
@@ -21,6 +26,9 @@ import {
   Upload,
   Image as ImageIcon,
   Phone,
+  Code2,
+  Eye,
+  RotateCcw,
 } from "lucide-react";
 
 interface ModuleItem {
@@ -39,7 +47,7 @@ interface SampleItem {
   back_image_url?: string | null;
 }
 
-interface PageContent {
+interface PageContent extends PrivacyPolicyContent {
   heroKicker?: string;
   heroHeading?: string;
   heroDescription?: string;
@@ -133,7 +141,14 @@ export default function Pages({ pages: initialPages }: Props) {
     { id: 4, title: "ID Card Design Service", slug: "/id-card", status: "Published", updated_at: "2026-08-16", content: { heroHeading: "ID Card Design Service", heroDescription: "Professional student, teacher and staff ID card design for your institute." } },
     { id: 5, title: "Graphics Design Service", slug: "/services/graphics-design", status: "Published", updated_at: "2026-08-16", content: { heroHeading: "Graphic Design Agency In Bangladesh", heroDescription: "Logo, business card, brochure, t-shirt and social media design." } },
     { id: 6, title: "Web Development Service", slug: "/services/web-development", status: "Published", updated_at: "2026-08-16", content: { heroHeading: "Web Development Service", heroDescription: "Custom websites and web applications built by a team, not freelancers." } },
+    { id: 7, title: "Privacy Policy", slug: "/privacy-policy", status: "Published", updated_at: "2026-08-16", content: defaultPrivacyContent },
   ]);
+
+  useEffect(() => {
+    if (initialPages && initialPages.length > 0) {
+      setPagesList(initialPages);
+    }
+  }, [initialPages]);
 
   const defaultSamples: SampleItem[] = [
     { id: 1, title: "PVC Card Design -01 (Student)", front_image_url: null, back_image_url: null },
@@ -142,9 +157,12 @@ export default function Pages({ pages: initialPages }: Props) {
     { id: 4, title: "PVC Card Design -02 (Teacher)", front_image_url: null, back_image_url: null },
   ];
 
+  type ModalTab = "general" | "content" | "modules" | "samples" | "booking";
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingPage, setEditingPage] = useState<PageItem | null>(null);
-  const [activeTab, setActiveTab] = useState<"general" | "content" | "modules" | "samples" | "booking">("content");
+  const [activeTab, setActiveTab] = useState<ModalTab>("content");
+  const [privacyPreview, setPrivacyPreview] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
@@ -180,7 +198,14 @@ export default function Pages({ pages: initialPages }: Props) {
     }
   }, [isModalOpen, activeTab]);
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    title: string;
+    slug: string;
+    status: string;
+    content: PageContent;
+    modules: ModuleItem[];
+    samples: SampleItem[];
+  }>({
     title: "",
     slug: "",
     status: "Published",
@@ -196,6 +221,7 @@ export default function Pages({ pages: initialPages }: Props) {
     setSampleBackFiles({});
     setAppBannerFile(null);
     setIdCardServiceFile(null);
+    setPrivacyPreview(false);
     setActiveTab("general");
     setFormData({
       title: "",
@@ -208,26 +234,43 @@ export default function Pages({ pages: initialPages }: Props) {
     setIsModalOpen(true);
   };
 
-  const handleOpenEditModal = (page: PageItem, defaultTab?: "general" | "content" | "modules" | "samples" | "booking") => {
+  const handleOpenEditModal = (page: PageItem, defaultTab?: ModalTab) => {
     setEditingPage(page);
     setModuleSearch("");
     setSampleFrontFiles({});
     setSampleBackFiles({});
     setAppBannerFile(null);
     setIdCardServiceFile(null);
+    setPrivacyPreview(false);
     const existingModules = page.content.modules && page.content.modules.length > 0 ? page.content.modules : defaultModules;
     const existingSamples = page.content.samples && page.content.samples.length > 0 ? page.content.samples : defaultSamples;
-    
+
     if (defaultTab) {
       setActiveTab(defaultTab);
     } else {
-      setActiveTab(page.slug === "/features" ? "modules" : page.slug === "/id-card" ? "booking" : "content");
+      setActiveTab(
+        page.slug === "/features"
+          ? "modules"
+          : page.slug === "/id-card"
+            ? "booking"
+            : "content"
+      );
     }
     setFormData({
       title: page.title,
       slug: page.slug,
       status: page.status,
-      content: { ...defaultHomeContent, ...page.content },
+      content:
+        page.slug === "/privacy-policy"
+          ? {
+              ...defaultPrivacyContent,
+              ...page.content,
+              bodyHtml:
+                page.content.bodyHtml && page.content.bodyHtml.trim().length > 0
+                  ? page.content.bodyHtml
+                  : defaultPrivacyContent.bodyHtml,
+            }
+          : { ...defaultHomeContent, ...page.content },
       modules: existingModules,
       samples: existingSamples,
     });
@@ -397,10 +440,11 @@ export default function Pages({ pages: initialPages }: Props) {
           : p
       );
     } else {
+      const normalizedSlug = formData.slug.startsWith("/") ? formData.slug : `/${formData.slug}`;
       const newPage: PageItem = {
         id: Date.now(),
         title: formData.title,
-        slug: formData.slug.startsWith("/") ? formData.slug : `/${formData.slug}`,
+        slug: normalizedSlug,
         status: formData.status,
         updated_at: today,
         content: {
@@ -644,12 +688,14 @@ export default function Pages({ pages: initialPages }: Props) {
                 onClick={() => setActiveTab("content")}
                 className={`flex items-center gap-2 border-b-2 py-3 px-4 text-xs font-semibold transition-colors ${
                   activeTab === "content"
-                    ? "border-primary text-primary font-bold"
+                    ? "border-primary text-primary font-bold bg-card"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <Sliders className="h-4 w-4" />
-                Section Contents & Text
+                {formData.slug === "/privacy-policy"
+                  ? "Page Content (HTML / Text)"
+                  : "Section Contents & Text"}
               </button>
 
               <button
@@ -1387,6 +1433,170 @@ export default function Pages({ pages: initialPages }: Props) {
                       <p className="text-[11px] text-muted-foreground">
                         নোট: কার্ডের নমুনা ও ফ্রন্ট/ব্যাক ছবি যোগ বা পরিবর্তন করতে উপরের <strong>"ID Card Design Samples"</strong> ট্যাবে যান।
                       </p>
+                    </div>
+                  </div>
+                ) : formData.slug === "/privacy-policy" ? (
+                  <div className="space-y-6">
+                    {/* Privacy Policy Hero & Meta */}
+                    <div className="rounded-xl border border-border bg-background p-5 space-y-4">
+                      <div className="flex items-center gap-2 border-b border-border pb-2">
+                        <Layout className="h-4 w-4 text-primary" />
+                        <h4 className="text-sm font-bold text-brand-deep">
+                          1. Page Banner &amp; Last Updated Date
+                        </h4>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-muted-foreground uppercase">
+                            Page Hero Title
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.content.heroHeading || ""}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                content: { ...formData.content, heroHeading: e.target.value },
+                              })
+                            }
+                            placeholder="Privacy Policy"
+                            className="mt-1 w-full rounded-lg border border-input bg-card py-2 px-3 text-xs font-semibold focus:border-primary"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-muted-foreground uppercase">
+                            Subtitle / Last Updated Text
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.content.heroDescription || ""}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                content: { ...formData.content, heroDescription: e.target.value },
+                              })
+                            }
+                            placeholder="Last updated: February 11, 2025"
+                            className="mt-1 w-full rounded-lg border border-input bg-card py-2 px-3 text-xs focus:border-primary"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-semibold text-muted-foreground uppercase">
+                            SEO Meta Description
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.content.metaDescription || ""}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                content: { ...formData.content, metaDescription: e.target.value },
+                              })
+                            }
+                            placeholder="Privacy Policy of Amar School School Management System..."
+                            className="mt-1 w-full rounded-lg border border-input bg-card py-2 px-3 text-xs focus:border-primary"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Full Page HTML / Text Editor */}
+                    <div className="rounded-xl border border-border bg-background p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+                        <div className="flex items-center gap-2">
+                          <Code2 className="h-4 w-4 text-primary" />
+                          <div>
+                            <h4 className="text-sm font-bold text-brand-deep">
+                              2. Page Content (HTML Code / Text Area)
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">
+                              এখানে সরাসরি HTML কোড বা সাধারণ টেক্সট লিখতে/পেস্ট করতে পারবেন।
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPrivacyPreview(false)}
+                            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              !privacyPreview
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "border border-border bg-card text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <Code2 className="h-3.5 w-3.5" />
+                            HTML / Text Code
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPrivacyPreview(true)}
+                            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              privacyPreview
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "border border-border bg-card text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Live Preview
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  "Reset Privacy Policy content back to the original default HTML?"
+                                )
+                              ) {
+                                setFormData({
+                                  ...formData,
+                                  content: {
+                                    ...formData.content,
+                                    bodyHtml: defaultPrivacyContent.bodyHtml || "",
+                                  },
+                                });
+                              }
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                            title="Restore Default HTML"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Reset Default
+                          </button>
+                        </div>
+                      </div>
+
+                      {privacyPreview ? (
+                        <div className="rounded-xl border border-slate-200 bg-white p-6 md:p-8 max-h-[460px] overflow-y-auto">
+                          <PrivacyPolicyBody content={formData.content.bodyHtml || ""} />
+                        </div>
+                      ) : (
+                        <div>
+                          <textarea
+                            rows={20}
+                            value={formData.content.bodyHtml || ""}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                content: { ...formData.content, bodyHtml: e.target.value },
+                              })
+                            }
+                            placeholder="<h2>Privacy Policy</h2><p>Write HTML or plain text here...</p>"
+                            spellCheck={false}
+                            className="w-full rounded-xl border border-input bg-card p-4 font-mono text-xs leading-relaxed text-foreground focus:border-primary focus:outline-none"
+                          />
+                          <p className="mt-2 text-[11px] text-muted-foreground">
+                            টিপস: আপনি চাইলে HTML ট্যাগ (যেমন{" "}
+                            <code className="rounded bg-muted px-1 py-0.5">&lt;h2&gt;</code>,{" "}
+                            <code className="rounded bg-muted px-1 py-0.5">&lt;p&gt;</code>,{" "}
+                            <code className="rounded bg-muted px-1 py-0.5">&lt;ul&gt;&lt;li&gt;</code>)
+                            অথবা সরাসরি সাধারণ প্যারাগ্রাফ টেক্সটও লিখতে পারেন।
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (

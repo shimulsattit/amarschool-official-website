@@ -540,16 +540,69 @@ class DashboardController extends Controller
                     'heroDescription' => 'Custom websites and web applications built by a team, not freelancers.',
                 ],
             ],
+            $this->getDefaultPrivacyPolicyPage(7),
         ];
 
         $path = storage_path('app/pages_content.json');
         if (File::exists($path)) {
             $json = json_decode(File::get($path), true);
             if (is_array($json) && count($json) > 0) {
+                $privacyDefault = $this->getDefaultPrivacyPolicyPage(7);
+                $privacyIndex = null;
+
+                foreach ($json as $index => $page) {
+                    if (($page['slug'] ?? '') === '/privacy-policy') {
+                        $privacyIndex = $index;
+                        break;
+                    }
+                }
+
+                if ($privacyIndex === null) {
+                    $maxId = (int) (collect($json)->max('id') ?? 6);
+                    $privacyDefault['id'] = max(7, $maxId + 1);
+                    $json[] = $privacyDefault;
+                } elseif (empty($json[$privacyIndex]['content']['bodyHtml'])) {
+                    $json[$privacyIndex]['content']['bodyHtml'] = $privacyDefault['content']['bodyHtml'] ?? '';
+                }
+
                 return $json;
             }
         }
 
         return $defaultPages;
+    }
+
+    /**
+     * Build the default Privacy Policy page payload from shared defaults.
+     */
+    private function getDefaultPrivacyPolicyPage(int $id = 7): array
+    {
+        $defaultPath = resource_path('data/privacy_policy_default.json');
+        $content = [];
+
+        if (File::exists($defaultPath)) {
+            $decoded = json_decode(File::get($defaultPath), true);
+            if (is_array($decoded)) {
+                $content = $decoded;
+            }
+        }
+
+        if (empty($content)) {
+            $content = [
+                'heroHeading' => 'Privacy Policy',
+                'heroDescription' => 'Last updated: February 11, 2025',
+                'metaDescription' => 'Privacy Policy of Amar School School Management System. Read how we collect, protect, and handle your data.',
+                'bodyHtml' => '<p>Privacy Policy content.</p>',
+            ];
+        }
+
+        return [
+            'id' => $id,
+            'title' => 'Privacy Policy',
+            'slug' => '/privacy-policy',
+            'status' => 'Published',
+            'updated_at' => date('Y-m-d'),
+            'content' => $content,
+        ];
     }
 }

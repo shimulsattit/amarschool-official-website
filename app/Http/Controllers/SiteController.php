@@ -86,7 +86,13 @@ class SiteController extends Controller
      */
     public function privacyPolicy(): Response
     {
-        return Inertia::render('PrivacyPolicy');
+        $pages = (new DashboardController())->getPagesData();
+        $privacyPage = collect($pages)->firstWhere('slug', '/privacy-policy');
+        $content = $privacyPage['content'] ?? [];
+
+        return Inertia::render('PrivacyPolicy', [
+            'pageContent' => $content,
+        ]);
     }
 
     /**
